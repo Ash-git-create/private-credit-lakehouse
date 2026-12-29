@@ -87,11 +87,18 @@ def test_spreads_end_up_as_fractions(spark, tmp_path, filed, expected):
 
 def test_falling_streak_and_reset(spark, tmp_path):
     periods = ["03/31/2025", "06/30/2025", "09/30/2025", "12/31/2025", "03/31/2026"]
-    marks = ["100", "95", "90", "92", "91"]
-    df = bronze(spark, tmp_path, [row(adsh=f"A{i}", ddate=p, period=p, fv=m) for i, (p, m) in enumerate(zip(periods, marks))])
+    marks = ["1000000", "950000", "900000", "920000", "910000"]
+    df = bronze(spark, tmp_path, [row(adsh=f"A{i}", ddate=p, period=p, fv=m, cost="1000000") for i, (p, m) in enumerate(zip(periods, marks))])
     loans.to_positions(loans.label_rows(df)).createOrReplaceTempView("p")
     out = spark.sql(loans.MARK_HISTORY_SQL.format(positions="p")).orderBy("period_end").collect()
     assert [r["periods_falling"] for r in out] == [0, 1, 2, 0, 1]
+
+
+def test_barely_drawn_credit_lines_are_left_out_of_history(spark, tmp_path):
+    df = bronze(spark, tmp_path, [row(fv="-43817", cost="854"), row(ident="Beta, First Lien", fv="950000", cost="1000000")])
+    loans.to_positions(loans.label_rows(df)).createOrReplaceTempView("p")
+    out = spark.sql(loans.MARK_HISTORY_SQL.format(positions="p")).collect()
+    assert [r["identifier"] for r in out] == ["Beta, First Lien"]
 
 
 def test_fund_totals_leave_out_equity(spark, tmp_path):

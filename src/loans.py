@@ -198,13 +198,17 @@ WHERE seniority NOT IN ('equity', 'unknown')
 GROUP BY fund_cik, period_end
 """
 
+# A credit line that is hardly drawn has a cost near zero, so fair value / cost explodes (one loan came out at -51).
+# History therefore only uses loans with a real amount drawn and a mark between 0 and 3.
+MIN_COST = 100_000
+
 # Streaks: a new group starts whenever the mark did not fall, then we count inside the group.
-MARK_HISTORY_SQL = """
+MARK_HISTORY_SQL = f"""
 WITH ordered AS (
   SELECT position_id, fund_cik, fund_name, identifier, seniority, period_end, cost, fair_value, mark,
          lag(mark) OVER (PARTITION BY position_id ORDER BY period_end) AS previous_mark
-  FROM {positions}
-  WHERE mark IS NOT NULL AND seniority NOT IN ('equity', 'unknown')
+  FROM {{positions}}
+  WHERE cost >= {MIN_COST} AND mark BETWEEN 0 AND 3 AND seniority NOT IN ('equity', 'unknown')
 ), grouped AS (
   SELECT *, sum(CASE WHEN mark < previous_mark THEN 0 ELSE 1 END)
               OVER (PARTITION BY position_id ORDER BY period_end) AS streak_group
